@@ -69,3 +69,18 @@ class Config:
     # Retrieval
     # -------------------------
     top_k_list: list[int] = field(default_factory=lambda: [1, 3, 5, 10])
+
+    # -------------------------
+    # Ollama / Multi-hop / Dynamic Indexing
+    # -------------------------
+    ollama_url: str = "http://localhost:11434/api/generate"
+    ollama_model: str = "llama3:latest"
+    max_hops: int = 2
+    multi_hop_enabled: bool = True
+    
+    dynamic_indexing_enabled: bool = True
+    retrieval_distance_threshold: float = 0.55  # If distance > threshold, trigger dynamic fetch
+
+    # ProgramFC Reasoning Settings
+    reasoning_mode: str = "program_fc"  # "basic" or "program_fc"
+    ollama_planner_model: str = "deepseek-r1:8b" # Best for planning

@@ -51,10 +51,11 @@ def main():
     print("[6/7] Upserting into Chroma...")
     upsert_chunks(chunks, config)
 
-    print("[7/7] Running retrieval evaluation...")
+    print(f"[7/7] Running retrieval evaluation (Multi-hop: {config.multi_hop_enabled})...")
     all_eval_results = {}
 
     for top_k in config.top_k_list:
+        print(f"  - Retrieving top_{top_k}...")
         retrieval_rows = batch_retrieve(enriched_claims, top_k=top_k, config=config)
         eval_result = evaluate_retrieval(retrieval_rows, top_k=top_k)
         all_eval_results[f"top_{top_k}"] = eval_result

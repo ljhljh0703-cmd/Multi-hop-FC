@@ -1,57 +1,82 @@
-# Multi-hop RAG with HoVer Dataset
+# Multi-hop RAG with HoVer (Program-Guided Reasoning)
 
-이 프로젝트는 **HoVer(Claim-based multi-hop verification)** 데이터셋을 활용하여 복합적인 추론이 필요한 질문에 대해 Wikipedia 데이터를 검색하고 검증하는 RAG(Retrieval-Augmented Generation) 파이프라인의 Retrieval 모듈을 구현합니다.
+이 프로젝트는 **ProgramFC(Fact-checking with Program-guided Reasoning)** 아키텍처를 도입하여, 복합적인 추론이 필요한 질문(Claim)에 대해 지능적으로 Wikipedia 데이터를 검색하고 검증하는 고도화된 RAG 시스템입니다.
 
-## 🚀 주요 기능
+## 🌟 주요 업데이트 및 기능
 
-- **Dataset Ingestion**: HoVer Train/Sample 데이터 로드 및 파싱.
-- **Dynamic Wiki Scraper**: Claim에 포함된 문서 제목을 기반으로 Wikipedia API를 호출하여 원문 데이터를 확보합니다.
-- **Smart Caching**: API 오버헤드를 줄이기 위해 `wiki_cache` 폴더 내 로컬 JSON 캐싱 로직 구현.
-- **Vector Indexing**: ChromaDB를 기반으로 Wikipedia 문서를 청킹(Chunking) 및 임베딩하여 인덱싱.
-- **Search & Evaluation**: Single/Multi-hop Retrieval 수행 및 Claim별 Retrieval 성능(Precision, Recall) 측정.
+### 1. 프로그램 기반 추론 (Program-Guided Reasoning)
+단순한 키워드 검색을 넘어, LLM(**Llama3, DeepSeek-R1**)이 질문을 분석하여 논리적 실행 계획(파이썬 코드)을 수립합니다.
+- **Planner**: 질문을 `Question()`, `Verify()`, `Predict()` 함수 단위로 분해.
+- **Executor**: 생성된 프로그램을 실행하며 각 단계에 필요한 최적의 정보를 수집.
 
-## 📂 Project Structure
+### 2. 동적 위키피디아 인덱싱 (Dynamic Indexing)
+로컬 DB에 답변에 필요한 정보가 없을 경우, 시스템이 스스로 Wikipedia API를 호출하여 실시간으로 문서를 수집하고 벡터 인덱스에 추가합니다.
+- **Self-Correction**: 지식의 부재를 스스로 감지하고 실시간으로 지식 베이스를 확장.
+
+### 3. 멀티 모델 비교 시스템
+- **Llama3 (latest)**: 로컬 환경(MacBook Air 등)에서 가장 빠르고 안정적인 논리 설계 및 검색 성능을 제공하는 실전형 모델.
+- **DeepSeek-R1 (8b)**: 심층 사고(`think`) 과정을 통해 복잡한 추론을 수행하는 연구형 모델 지원.
+
+### 4. 데이터 정제 및 안정화 (Sanitization)
+- **Unknown Guard**: 정보 부재 시 무의미한 추론 전파를 차단하여 환각(Hallucination) 방지.
+- **String Cleaner**: LLM 답변에서 불필요한 수식어를 제거하여 검색어 순도를 극대화.
+
+## 📂 Project Structure (Updated)
 
 ```text
 .
 ├── src/
-│   ├── pipeline.py                 # Pipeline orchestration (전체 코드 실행)
-│   ├── data_loader.py              # Raw HoVer 데이터셋 로드 및 파싱
-│   ├── wiki_matcher.py             # Wikipedia API 통신 및 데이터 수집 로직
-│   ├── chunker.py                  # 텍스트 정규화 및 Chunking (Sentence Splitting)
-│   ├── gold_mapper.py              # 정답 문서 title, sent_id를 Hover train data에 맵핑 (Retrieval 평가용)
-│   ├── chroma_builder.py           # ChromaDB Client, Schema 정의 및 Upsert 로직
-│   ├── retriever.py                # Similarity Search 및 Multi-hop 검색 알고리즘 (Multi-hop구현 필요)
-│   ├── evaluator.py                # Precision, Recall, Hit Rate 등 성능 평가 지표 계산
-│   └── config.py                   # Path, Model Name, Hyperparameters 설정
-├── data/
-│   ├── raw/                 
-│   │   ├── hover                   # HoVer train/dev/test 원본 JSON 파일
-│   │   └── wiki_cache              # Wikipedia API에서 수집된 원문 캐시 로컬 저장
-│   ├── interim/             
-│   │   ├── sampled_hover           # HoVer train JSON에서 테스트용으로 샘플링된 데이터
-│   │   ├── matched_wiki_docs       # 샘플링된 HoVer 데이터의 wiki 원문이 존재하는지 wiki api로 fetch
-│   │   └── sentence_chunks         # HoVer train 데이터의 wiki 원문을 chroma db에 적재하기 전에 청킹한 결과
-│   └── processed/
-│       ├── hover_with_gold_chunks  # HoVer train JSON 파일에 정답 문서 title, sent_id를 맵핑한 JSON 파일
-│       └── eval_results            # claim 단위로 Precision, Recall, Hit Rate 계산한 결과
-├── chroma_db/                      # ChromaDB 벡터 인덱스 Persistent Storage
-├── .venv                           # 가상 환경 설정
-├── requirements.txt                # 의존성 패키지 목록
+│   ├── planner.py                 # (LLM) 추론 계획 수립 로직
+│   ├── executor.py                # (Engine) 파이썬 추론 프로그램 실행기
+│   ├── retriever.py               # (Search) Multi-hop 및 ProgramFC 통합 리트리버
+│   ├── llm_handler.py             # (LLM) Ollama 연동 및 프롬프트 관리
+│   ├── dynamic_indexer.py         # (Index) 실시간 위키피디아 수집 및 인덱싱
+│   ├── wiki_matcher.py            # (API) Wikipedia API 통신 로직
+│   ├── chroma_builder.py          # (Vector DB) ChromaDB 관리
+│   └── config.py                  # (Config) 추론 모드 및 모델 설정
+├── test_retriever.py              # 대화형 멀티 홉 테스트 GUI
+├── compare_models.py              # 모델별(Llama3 vs DeepSeek) 성능 비교 스크립트
 └── README.md
 ```
 
-## ⚙️ 시스템 아키텍처 및 흐름
+## ⚙️ 시스템 아키텍처: ProgramFC Flow
 
-### 1. Data Ingestion & Enrichment
-- **HoVer Data**: JSON 포맷의 HoVer 학습 데이터를 로드하여 Claim과 관련 근거(Evidence) 리스트를 추출합니다.
-- **Wiki API Fetching**: 
-    - 각 Claim이 참조하는 Wikipedia 문서 제목을 추출합니다.
-    - 로컬 `wiki_cache/*.json` 존재 여부를 확인하여, 없는 경우에만 API 호출을 수행하는 Idempotent한 수집기(Scraper)를 작동합니다.
+1.  **Claim Input**: 검증할 주장이 입력됨.
+2.  **Planning**: LLM이 주장을 검증하기 위한 단계별 파이썬 함수(`program()`) 생성.
+3.  **Sub-task Execution**: 
+    - `Question()`: 하위 질문에 대해 최적의 문서를 검색 (필요 시 Dynamic Indexing 트리거).
+    - `Verify()`: 수집된 증거를 바탕으로 사실 여부 판단.
+4.  **Final Prediction**: 모집된 모든 증거를 종합하여 주장의 참/거짓 최종 판정.
 
-### 2. Preprocessing & Embedding
-- **Chunking Strategy**: 수집된 Wikipedia 원문을 검색 효율성을 위해 일정 토큰/길이 단위로 분할합니다. (Sentence-Transformers 최적화)
-- **Embedding**: `sentence-transformers`를 활용하여 텍스트를 고차원 벡터로 변환합니다.
+## 🛠 설치 및 실행 방법
+
+### 1. 의존성 설치
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+### 2. Ollama 실행 (Local LLM)
+시스템 작동을 위해 다음 모델들이 Ollama에 설치되어 있어야 합니다.
+```bash
+ollama pull llama3:latest
+ollama pull deepseek-r1:8b
+```
+
+### 3. 멀티 홉 리트리버 실행
+```bash
+HF_TOKEN=hf_dummy PYTHONPATH=. python3 test_retriever.py
+```
+
+### 4. 모델 성능 비교 테스트
+```bash
+HF_TOKEN=hf_dummy PYTHONPATH=. python3 compare_models.py
+```
+
+---
+**Note**: 본 시스템은 소비자용 하드웨어(MacBook Air 등)에서 최적의 성능을 낼 수 있도록 **Llama3 Planner**를 기본으로 사용하도록 튜닝되었습니다.
+차원 벡터로 변환합니다.
 
 ### 3. Vector Database Management
 - **ChromaDB Upsert**: 

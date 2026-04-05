@@ -39,34 +39,29 @@ def _save_cached_doc(doc: dict, request_title: str, config: Config) -> None:
         json.dump(doc, f, ensure_ascii=False, indent=2)
 
 
-def _search_wikipedia_title(title: str, config: Config) -> Optional[str]:
+def _search_wikipedia_titles(query: str, config: Config, limit: int = 1) -> list[str]:
     params = {
         "action": "query",
         "format": "json",
         "list": "search",
-        "srsearch": _clean_title(title),
-        "srwhat": "title",
-        "srlimit": 1,
+        "srsearch": _clean_title(query),
+        "srlimit": limit,
     }
 
-    resp = requests.get(
-        config.wiki_api_url,
-        params=params,
-        timeout=config.wiki_request_timeout,
-        headers={"User-Agent": "hover-rag-poc/0.1"},
-    )
-    resp.raise_for_status()
+    try:
+        resp = requests.get(
+            config.wiki_api_url,
+            params=params,
+            timeout=config.wiki_request_timeout,
+            headers={"User-Agent": "hover-rag-poc/0.1"},
+        )
+        resp.raise_for_status()
 
-    content_type = resp.headers.get("Content-Type", "")
-    if "application/json" not in content_type.lower():
-        return None
-
-    data = resp.json()
-    results = data.get("query", {}).get("search", [])
-    if not results:
-        return None
-
-    return results[0].get("title")
+        data = resp.json()
+        results = data.get("query", {}).get("search", [])
+        return [res.get("title") for res in results if res.get("title")]
+    except Exception:
+        return []
 
 
 def _fetch_wikipedia_page_uncached(title: str, config: Config, verbose: bool = False) -> Optional[dict]:
@@ -126,11 +121,11 @@ def _fetch_wikipedia_page_uncached(title: str, config: Config, verbose: bool = F
                     "source": "wikipedia_api",
                 }
 
-        fallback_title = _search_wikipedia_title(clean_title, config)
-        if fallback_title and fallback_title != clean_title:
+        fallback_titles = _search_wikipedia_titles(clean_title, config, limit=1)
+        if fallback_titles and fallback_titles[0] != clean_title:
             if verbose:
-                print(f"[fallback] {clean_title} -> {fallback_title}")
-            return _fetch_wikipedia_page_uncached(fallback_title, config, verbose=verbose)
+                print(f"[fallback] {clean_title} -> {fallback_titles[0]}")
+            return _fetch_wikipedia_page_uncached(fallback_titles[0], config, verbose=verbose)
 
         return None
 
@@ -165,6 +160,24 @@ def fetch_wikipedia_page(title: str, config: Config, verbose: bool = False) -> O
         _save_cached_doc(doc, request_title=title, config=config)
 
     return doc
+
+
+def fetch_multiple_wikipedia_pages(query: str, config: Config, limit: int = 3, verbose: bool = False) -> list[dict]:
+    """
+    Search for multiple titles and fetch all of them.
+    """
+    titles = _search_wikipedia_titles(query, config, limit=limit)
+    if not titles:
+        # Fallback to direct fetch if search fails
+        doc = fetch_wikipedia_page(query, config, verbose=verbose)
+        return [doc] if doc else []
+    
+    docs = []
+    for title in titles:
+        doc = fetch_wikipedia_page(title, config, verbose=verbose)
+        if doc:
+            docs.append(doc)
+    return docs
 
 
 def match_required_titles_from_wikipedia_api(
